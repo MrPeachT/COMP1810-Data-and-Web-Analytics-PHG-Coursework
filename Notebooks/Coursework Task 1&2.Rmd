@@ -1,0 +1,576 @@
+---
+title: "Task 1&2"
+author: "Phuong"
+date: "2025-07-01"
+output: html_document
+---
+
+# COMP1810 Coursework
+
+## Step 1: Install & Loading Packages
+
+```{r}
+##install.packages(c("tidyr", "readr", "imputeTS", "naniar", "skimr", "VIM", "reshape2", "GGally", "ggpubr"))
+```
+
+```{r}
+library(tidyverse) #include dplyr, ggplot2, ...
+library(readr)
+library(imputeTS) #Time-series missing data imputation
+library(naniar) #help us to summarise and visualize missing data
+library(dplyr)
+library(Hmisc)
+library(skimr)
+library(VIM) #Visualization and Imputation of Missing values: kNN(), aggr(), matrixplot()
+library(recipes)
+library(reshape2)
+library(GGally)
+library(ggpubr)
+```
+
+```{r}
+setwd("D:\\University Works\\Semester 2\\S2 Y2\\Data and Web Analytics (COMP1810)\\Coursework\\Coursework\\DataAnalyticsCW")
+```
+
+**Comment:** Loading all the library needed and setting up the wd.
+
+## Step 2: Task 1
+
+#### Import and setup the dataset
+
+```{r}
+df <- read_csv("../Data/Web Analytic_Dataset.csv")
+output_dir <- file.path(getwd(), "../Outputs")
+```
+
+#### Dimension of the dataset
+
+```{r}
+cat("The number of rows = ", nrow(df), "\n") 
+cat("The number of cols = ", ncol(df))
+```
+
+```{r}
+describe(df)
+```
+
+```{r}
+glimpse(df)
+```
+
+**Comment:** The dataset have 250 rows and 15 columns.
+
+#### Classify categorical/ numerical variables
+
+```{r}
+skim(df)
+```
+
+```{r}
+str(df) 
+sapply(df, class)
+```
+
+**Conclusion:** By checking dtypes, we have:
+
+-   Numerical: Year, Months of the year, Users, New Users, Sessions, Pageviews, Transactions, Revenue, Quantity Sold, Avg.
+
+-   Categorical (Character): Source / Medium, Bounce Rate, Conversion Rate (%).
+
+### Task 1 - A Top 3 Traffic Sources by/ per Year Based on Revenue
+
+#### Check for null/ error
+
+Check for missing (NA) values
+
+```{r}
+colSums(is.na(df))
+sapply(df, function(x) sum(is.na(x)) / length(x) * 100)
+```
+
+Check for blank strings or unusual placeholders
+
+```{r}
+sapply(df, function(x) sum(trimws(x) == "", na.rm = TRUE))
+sapply(df, function(x) sum(tolower(x) %in% c("na", "null", "--"), na.rm = TRUE))
+```
+
+Check for data type errors
+
+```{r}
+summary(df)
+
+class(df$Revenue)
+
+df$Revenue <- as.numeric(gsub("[^0-9.]", "", df$Revenue))
+```
+
+Check for duplicates
+
+```{r}
+sum(duplicated(df))
+
+df[duplicated(df), ]
+```
+
+#### Fixing data
+
+```{r}
+df$`Bounce Rate` <- as.numeric(gsub("%", "", df$`Bounce Rate`))
+
+df$`Conversion Rate (%)` <- as.numeric(gsub("[^0-9\\.]", "", df$`Conversion Rate (%)`))
+```
+
+#### ![](images/clipboard-4254566394.png)Create subset containing variable bindings
+
+```{r}
+traffic_summary <- df %>%
+  group_by(Year, `Source / Medium`) %>%
+  summarise(TotalRevenue = sum(Revenue, na.rm = TRUE)) %>%
+  arrange(Year, desc(TotalRevenue))
+
+write.csv(traffic_summary, file.path(output_dir, "Task1a_Top_3_Traffic_Sources.csv"), row.names = FALSE)
+print(traffic_summary)
+```
+
+```{r}
+top3_by_year <- traffic_summary %>%
+  group_by(Year) %>%
+  slice_max(order_by = TotalRevenue, n = 3)
+
+write.csv(top3_by_year, file.path(output_dir, "Task1a_Top_3_by_Year.csv"), row.names = FALSE)
+print(top3_by_year)
+```
+
+#### Create chart
+
+```{r}
+chart1 <- ggplot(top3_by_year, aes(x = as.factor(Year), y = TotalRevenue, fill = `Source / Medium`)) +
+  geom_bar(stat = "identity", position = position_dodge(width = 0.9)) +
+  geom_text(aes(label = round(TotalRevenue, 0)), 
+            position = position_dodge(width = 0.9), 
+            vjust = -0.5, size = 3) +
+  labs(title = "Top 3 Traffic Sources per Year (Revenue Comparison)",
+       x = "Year", y = "Total Revenue", fill = "Source / Medium") +
+  scale_fill_manual(values = c("A" = "papayawhip", "B" = "limegreen", "S" = "violet")) +
+  theme_minimal()
+
+ggsave(file.path(output_dir, "Task1a_Top3_PerYear.png"), plot = chart1, width = 8, height = 5, dpi = 300)
+print(chart1)
+
+chart2 <- ggplot(top3_by_year, aes(x = reorder(`Source / Medium`, TotalRevenue), y = TotalRevenue, fill = as.factor(Year))) +
+  geom_bar(stat = "identity", position = "dodge") +
+    geom_text(aes(label = round(TotalRevenue, 0)), 
+            position = position_dodge(width = 0.9), 
+            vjust = -0.5, size = 3) +
+  labs(title = "Top 3 Traffic Sources by Year (Revenue)",
+       x = "Source / Medium", y = "Total Revenue", fill = "Year") +
+  scale_fill_manual(values = c("2019" = "papayawhip", "2020" = "limegreen")) +
+  theme_minimal()
+
+ggsave(file.path(output_dir, "Task1a_Top3_BySource.png"), plot = chart2, width = 8, height = 5, dpi = 300)
+print(chart2)
+```
+
+**Conclusion:**
+
+The revenue analysis for the top three traffic sources in 2019 and 2020 highlights a clear concentration of income among a few key channels.
+
+From the **year-based comparison**, Source A consistently outperformed the others, showing a sharp revenue increase in 2020. Source B also grew significantly, while Source S maintained stable but lower revenue levels.
+
+The **source-based comparison** confirms that Source A dominates overall revenue, with Source B narrowing the gap in 2020.
+
+These results suggest that focusing marketing and optimisation efforts on Sources A and B could deliver the most significant impact. At the same time, Source S may require strategic improvement to boost performance.
+
+### Task 1 - B Monthly Conversion Rate Trends by Year
+
+#### Check for null/ error
+
+```{r}
+str(df)
+
+df$`Conversion Rate (%)` <- as.numeric(df$`Conversion Rate (%)`)
+
+colSums(is.na(df[, c("Source / Medium", "Year", "Month of the year", "Conversion Rate (%)")]))
+```
+
+#### Fixing data
+
+```{r}
+df$`Conversion Rate (%)` <- gsub("%", "", df$`Conversion Rate (%)`)
+df$`Conversion Rate (%)` <- gsub("[^0-9\\.]", "", df$`Conversion Rate (%)`)
+
+df$`Conversion Rate (%)` <- as.numeric(df$`Conversion Rate (%)`)
+
+df$`Conversion Rate (%)`[is.na(df$`Conversion Rate (%)`)] <- median(df$`Conversion Rate (%)`, na.rm = TRUE)
+```
+
+#### Create subset containing variable bindings
+
+```{r}
+users_summary <- df %>%
+  group_by(Year, `Source / Medium`) %>%
+  summarise(
+    Users = sum(Users, na.rm = TRUE),
+    NewUsers = sum(`New Users`, na.rm = TRUE)
+  ) %>%
+  arrange(Year, desc(Users))
+
+write.csv(users_summary, file.path(output_dir, "Task1b_Users_ByDevice_Table.csv"), row.names = FALSE)
+print(users_summary)
+```
+
+```{r}
+conversion_summary <- df %>%
+  mutate(Month = sprintf("%02d", as.numeric(`Month of the year`)),
+         YearMonth = paste0(Year, "-", Month)) %>%
+  group_by(YearMonth, `Source / Medium`) %>%
+  summarise(
+    AvgConversionRate = mean(`Conversion Rate (%)`, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  arrange(YearMonth)
+
+conversion_summary$YearMonth <- factor(conversion_summary$YearMonth, 
+                                       levels = unique(conversion_summary$YearMonth))
+
+write.csv(conversion_summary, file.path(output_dir, "Task1b_ConversionRate_ByDevice_Month_Table.csv"), row.names = FALSE)
+print(conversion_summary)
+```
+
+#### Create chart
+
+```{r}
+chart_users <- ggplot(users_summary, 
+                         aes(x = reorder(`Source / Medium`, -Users), 
+                             y = Users, fill = `Source / Medium`)) +
+  geom_bar(stat = "identity", position = position_dodge(width = 0.9)) +
+  labs(title = "Users by Device",
+       x = "Device", y = "Total Users") +
+  theme_minimal() +
+  theme(legend.position = "none",  
+        axis.text.x = element_text(angle = 45, hjust = 1))  
+
+ggsave(file.path(output_dir, "Task1b_Users_ByDevice.png"), 
+       chart_users, width = 14, height = 5, dpi = 300)
+
+print(chart_users)
+```
+
+```{r}
+chart_newusers <- ggplot(users_summary, 
+                         aes(x = reorder(`Source / Medium`, -NewUsers), 
+                             y = NewUsers, fill = `Source / Medium`)) +
+  geom_bar(stat = "identity", position = position_dodge(width = 0.9)) +
+  labs(title = "New Users by Device",
+       x = "Device", y = "Total New Users") +
+  theme_minimal() +
+  theme(legend.position = "none",  
+        axis.text.x = element_text(angle = 45, hjust = 1))  
+
+ggsave(file.path(output_dir, "Task1b_New_Users_ByDevice.png"), 
+       chart_newusers, width = 14, height = 5, dpi = 300)
+
+print(chart_newusers)
+```
+
+```{r}
+chart_conversion <- ggplot(conversion_summary, 
+                           aes(x = YearMonth, 
+                               y = AvgConversionRate, 
+                               group = `Source / Medium`, 
+                               color = `Source / Medium`)) +
+  geom_line(size = 1) + 
+  geom_point(size = 2) +   
+  labs(title = "Average Conversion Rate by Device",
+       x = "Year-Month", 
+       y = "Conversion Rate (%)", 
+       color = "Device") +
+  theme_minimal(base_size = 14) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.position = "right") 
+
+ggsave(file.path(output_dir, "Task1b_ConversionRate_ByDevice_Month.png"), 
+       chart_conversion, width = 14, height = 8, dpi = 300)
+
+print(chart_conversion)
+```
+
+**Conclusion:**
+
+The user analysis shows that Device A consistently attracted the highest number of users and new users across both years, followed by Device B. At the same time, Device S had a smaller but steady audience share. This suggests that Devices A and B are the primary drivers of site traffic. The monthly conversion rate analysis reveals fluctuations for all devices, with notable peaks in mid-year months for Device B in 2020. Device A maintained relatively stable conversion rates, while Device S exhibited more variation, indicating possible seasonality effects. These findings suggest that marketing efforts should focus on maintaining Device A’s dominance while exploring optimisation opportunities for Device B during its peak months, and stabilising Device S’s performance.
+
+### Task 1 - C Relationship Between Bounce Rate, Conversion Rate, Transactions, and Revenue
+
+#### Checking for null/ error
+
+```{r}
+str(df[, c("Bounce Rate", "Conversion Rate (%)", "Transactions", "Revenue")])
+
+sum(is.na(df$`Bounce Rate`))
+sum(is.na(df$`Conversion Rate (%)`))
+sum(is.na(df$Transactions))
+sum(is.na(df$Revenue))
+```
+
+#### Fixing data
+
+```{r}
+df$`Bounce Rate` <- gsub("%", "", df$`Bounce Rate`)
+df$`Bounce Rate` <- gsub("[^0-9.]", "", df$`Bounce Rate`)
+df$`Bounce Rate` <- as.numeric(df$`Bounce Rate`)
+```
+
+#### Create subset containing variable bindings
+
+```{r}
+relation_df <- df %>%
+  select(`Bounce Rate`, `Conversion Rate (%)`, Transactions, Revenue)
+
+write.csv(relation_df, file.path(output_dir, "Task1c_Relationship_Table.csv"), row.names = FALSE)
+```
+
+```{r}
+corr_matrix <- cor(relation_df, use = "complete.obs")
+```
+
+```{r}
+corr_melt <- melt(corr_matrix)
+```
+
+#### Create chart
+
+```{r}
+heatmap_plot <- ggplot(corr_melt, aes(x = Var1, y = Var2, fill = value)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = round(value, 2)), color = "black") +
+  scale_fill_gradient2(low = "red", high = "blue", mid = "white",
+                       midpoint = 0, limit = c(-1, 1), space = "Lab",
+                       name = "Pearson\nCorrelation") +
+  theme_minimal() +
+  labs(title = "Correlation Heatmap",
+       x = "", y = "") + 
+  theme(legend.position = "none",  
+        axis.text.x = element_text(angle = 45, hjust = 1))
+
+ggsave(file.path(output_dir, "Task1c_Correlation_Heatmap.png"), heatmap_plot, width = 6, height = 5, dpi = 300)
+print(heatmap_plot)
+```
+
+```{r}
+p1 <- ggplot(relation_df, aes(x = `Bounce Rate`, y = `Conversion Rate (%)`)) +
+  geom_point(alpha = 0.6, size = 1.5, color = "steelblue") +
+  geom_smooth(method = "lm", se = FALSE, color = "black", linewidth = 0.8) +
+  labs(title = "Bounce Rate vs Conversion Rate (%)",
+       x = "Bounce Rate", y = "Conversion Rate (%)") +
+  theme_minimal()
+
+ggsave(file.path(output_dir, "Task1c_Bounce_vs_Conversion.png"), p1, width = 6, height = 4, dpi = 300)
+print(p1)
+```
+
+```{r}
+p2 <- ggplot(relation_df, aes(x = `Conversion Rate (%)`, y = Transactions)) +
+  geom_point(alpha = 0.6, size = 1.5, color = "darkgreen") +
+  geom_smooth(method = "lm", se = FALSE, color = "black", linewidth = 0.8) +
+  labs(title = "Conversion Rate (%) vs Transactions",
+       x = "Conversion Rate (%)", y = "Transactions") +
+  theme_minimal()
+
+ggsave(file.path(output_dir, "Task1c_Conversion_vs_Transactions.png"), p2, width = 6, height = 4, dpi = 300)
+print(p2)
+```
+
+```{r}
+p3 <- ggplot(relation_df, aes(x = Transactions, y = Revenue)) +
+  geom_point(alpha = 0.6, size = 1.5, color = "firebrick") +
+  geom_smooth(method = "lm", se = FALSE, color = "black", linewidth = 0.8) +
+  labs(title = "Transactions vs Revenue",
+       x = "Transactions", y = "Revenue") +
+  theme_minimal()
+
+ggsave(file.path(output_dir, "Task1c_Transactions_vs_Revenue.png"), p3, width = 6, height = 4, dpi = 300)
+print(p3)
+```
+
+```{r}
+p4 <- ggplot(relation_df, aes(x = `Bounce Rate`, y = Revenue)) +
+  geom_point(alpha = 0.6, size = 1.5, color = "purple") +
+  geom_smooth(method = "lm", se = FALSE, color = "black", linewidth = 0.8) +
+  labs(title = "Bounce Rate vs Revenue",
+       x = "Bounce Rate", y = "Revenue") +
+  theme_minimal()
+
+ggsave(file.path(output_dir, "Task1c_Bounce_vs_Revenue.png"), p4, width = 6, height = 4, dpi = 300)
+print(p4)
+```
+
+**Conclusion:**
+
+The scatter plot matrix and correlation heatmap reveal several key relationships:
+
+-   **Transactions and Revenue** have a robust positive correlation (r ≈ 0.98), which is expected since transactions directly generate Revenue.
+
+-   **Conversion Rate** has a moderate positive correlation with Transactions (r ≈ 0.30) and Revenue (r ≈ 0.35), indicating that improving conversion rates could lead to more purchases and higher income.
+
+-   **Bounce Rate** has a moderate negative correlation with Conversion Rate (r ≈ -0.47) and weak negative relationships with Transactions and Revenue. This suggests that lowering bounce rates could enhance user engagement and improve sales performance.
+
+The scatter plots visually confirm these findings, with Transactions vs Revenue showing a clear upward trend and Bounce Rate vs Conversion Rate showing a downward pattern. Overall, the results highlight the importance of optimising conversion rates and reducing bounce rates to drive higher transactions and Revenue.
+
+## Step 3: Task 2
+
+#### Import and setup dataset
+
+```{r}
+df1 <- read.csv("../Data/diabetes.csv")
+output_dir <- file.path(getwd(), "../Outputs")
+```
+
+### Task 2 - D Descriptive analysis before cleaning
+
+#### Dimension of the dataset
+
+```{r}
+str(df1)
+head(df1)
+
+cat("Number of rows:", nrow(df1), "\n")
+cat("Number of columns:", ncol(df1), "\n")
+```
+
+**Comment:**
+
+The dataset have 768 rows and 9 columns.
+
+By checking dtypes, we have:
+
+-   Numerical: BMI, DiabetesPedigreeFunction.
+
+-   Integer: Pregnancies, Glucose, BloodPressure, SkinThickness, Insulin, Age, Outcome.
+
+-   Categorical (Character): no character variables are present in this dataset.
+
+All patients are female, 21 years or older, of Pima Indian heritage (from dataset description).
+
+#### Descriptive statistics table before cleaning
+
+```{r}
+desc_stats_before <- data.frame(
+  Mean = sapply(df1, mean, na.rm = TRUE),
+  Median = sapply(df1, median, na.rm = TRUE),
+  SD = sapply(df1, sd, na.rm = TRUE),
+  Variance = sapply(df1, var, na.rm = TRUE)
+)
+
+write.csv(desc_stats_before, file.path(output_dir, "Task2d_Desc_Stats_Before.csv"), row.names = FALSE)
+print(desc_stats_before)
+```
+
+**Comment:**
+
+The table shows the mean, median, standard deviation, and variance for all variables. High variance in Insulin and SkinThickness suggests a wide spread of values and potential outliers. Some variables have a median far from the mean, indicating skewed distributions.
+
+#### Create histograms before cleaning
+
+```{r}
+for (col in names(df1)) {
+  if (is.numeric(df1[[col]])) {
+
+    file_name <- paste0("Task2d_Histogram_", col, "_before_cleaning.png")
+    png(filename = file.path(output_dir, file_name), width = 800, height = 600)
+    hist(df1[[col]],
+         main = paste("Task2d_Histogram of", col, "before cleaning"),
+         xlab = col,
+         col = "lightblue",
+         border = "black")
+    dev.off()
+
+    hist(df1[[col]],
+         main = paste("Task2d_Histogram of", col, "before cleaning"),
+         xlab = col,
+         col = "lightblue",
+         border = "black")
+  }
+}
+```
+
+**Conclusion:**
+
+The histograms show the frequency distribution for each variable before cleaning. Several variables, including Glucose, BloodPressure, SkinThickness, Insulin, and BMI, have spikes at zero, indicating invalid or missing values coded as zero. Other variables, such as Pregnancies and Age, show reasonable spreads.
+
+### Task 2 - E Descriptive analysis after cleaning
+
+#### Checking for null/ error
+
+```{r}
+invalid_zero_cols <- c("Glucose", "BloodPressure", "SkinThickness", "Insulin", "BMI")
+
+error_list <- data.frame(
+  Column = invalid_zero_cols,
+  ZeroCount = sapply(df1[invalid_zero_cols], function(x) sum(x == 0, na.rm = TRUE))
+)
+error_list
+```
+
+**Comment**:
+
+The error check found zeros in Glucose, BloodPressure, SkinThickness, Insulin, and BMI. Zeros in these columns are medically invalid. They indicate missing or unrecorded measurements.
+
+#### Clean the dataset
+
+```{r}
+for (col in invalid_zero_cols) {
+  df1[[col]][df1[[col]] == 0] <- NA
+}
+
+df1 <- kNN(df1, variable = invalid_zero_cols, k = 5)
+```
+
+**Comment:**
+
+Replaced invalid zeros with NA in Glucose, BloodPressure, SkinThickness, Insulin, and BMI. Applied **kNN imputation (k = 5)** from the VIM package to fill in missing values. This method replaces missing values using the average of the five most similar rows, preserving relationships between variables and producing realistic replacements.
+
+#### Descriptive statistics table after cleaning
+
+```{r}
+desc_stats_after <- data.frame(
+  Mean = sapply(df1, mean, na.rm = TRUE),
+  Median = sapply(df1, median, na.rm = TRUE),
+  SD = sapply(df1, sd, na.rm = TRUE),
+  Variance = sapply(df1, var, na.rm = TRUE)
+)
+
+write.csv(desc_stats_after, file.path(output_dir, "Task2e_Desc_Stats_After.csv"), row.names = FALSE)
+print(desc_stats_after)
+```
+
+**Comment:**
+
+After cleaning, means and medians for Glucose, BloodPressure, SkinThickness, Insulin, and BMI increased compared to before cleaning. This change reflects the replacement of zeros with realistic kNN-imputed values. Variability in these columns is now more representative of actual patient measurements.
+
+#### Create histograms after cleaning
+
+```{r}
+for (col in names(df1)) {
+  if (is.numeric(df1[[col]])) {
+    file_name <- paste0("Task2e_Histogram_", col, "_after_cleaning.png")
+    png(filename = file.path(output_dir, file_name), width = 800, height = 600)
+    hist(df1[[col]],
+         main = paste("Task2e_Histogram of", col, "after cleaning"),
+         xlab = col,
+         col = "lightgreen",
+         border = "black")
+    dev.off()
+
+    hist(df1[[col]],
+         main = paste("Task2e_Histogram of", col, "after cleaning"),
+         xlab = col,
+         col = "lightgreen",
+         border = "black")
+  }
+}
+```
+
+**Conclusion:**
+
+The histograms show that spikes at zero have been removed for Glucose, BloodPressure, SkinThickness, Insulin, and BMI. Distributions are now smoother and better reflect realistic medical data. Variables such as Pregnancies, Age, and Outcome remain unchanged from before cleaning.
